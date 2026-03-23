@@ -33,6 +33,7 @@ description: Static analysis and edge case review for code in Open WebUI.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -84,7 +85,7 @@ class Tools:
         language: str,
         __user__: Optional[dict] = None,
         __metadata__: Optional[dict] = None,
-        __model__: Optional[str] = None,
+        __model__: Optional[dict] = None,
         __request__: Optional[Any] = None,
         __event_emitter__: Optional[Callable] = None,
         __event_call__: Optional[Callable] = None,
@@ -404,7 +405,7 @@ async def _llm_analyze(
             f"list with severity (ERROR/WARNING/INFO) prefixed."
         )
         payload = {
-            "model": model,
+            "model": (model.get("id", "") if isinstance(model, dict) else model or ""),
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": f"```{language}\n{code}\n```"},
@@ -445,7 +446,7 @@ async def _llm_edge_cases(
             f"**Linter findings:**\n{findings_text}"
         )
         payload = {
-            "model": model,
+            "model": (model.get("id", "") if isinstance(model, dict) else model or ""),
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_content},
@@ -506,7 +507,7 @@ def _format_result(
     if edge_enabled:
         edge_section = edge_findings if edge_findings else "No additional findings."
         edge_line_count = (
-            len([l for l in edge_findings.splitlines() if l.strip()])
+            len(re.findall(r"^\s*\d+\.", edge_findings, re.MULTILINE))
             if edge_findings
             else 0
         )
@@ -526,7 +527,7 @@ def _format_result(
         f"{edge_section}\n\n"
         f"### Summary\n"
         f"{static_count} static finding(s). "
-        f"{edge_line_count} edge case finding line(s).\n"
+        f"{edge_line_count} edge case finding(s).\n"
         f"**Verdict: {verdict}**\n\n"
         f"[SUPERPOWERS:AUTO-CONTINUE]"
     )
