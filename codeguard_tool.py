@@ -115,7 +115,6 @@ class Tools:
         llm_available = False
         generate_chat_completion = None
         try:
-            from open_webui.models.users import UserModel  # noqa: F401
             from open_webui.utils.chat import (
                 generate_chat_completion as _gcc,
             )
@@ -124,6 +123,8 @@ class Tools:
             llm_available = True
         except ImportError:
             pass
+
+        model_id = __model__.get("id", "") if isinstance(__model__, dict) else (__model__ or "")
 
         # ── Step 1: Language detection ────────────────────────────────────
         await emit("Detecting language...")
@@ -167,7 +168,7 @@ class Tools:
                     generate_chat_completion,
                     __request__,
                     __user__,
-                    __model__,
+                    model_id,
                 )
             else:
                 linter_used = "none"
@@ -200,7 +201,7 @@ class Tools:
                     generate_chat_completion,
                     __request__,
                     __user__,
-                    __model__,
+                    model_id,
                 )
             else:
                 edge_findings = (
@@ -394,9 +395,11 @@ async def _llm_analyze(
     generate_chat_completion,
     request,
     user,
-    model,
+    model_id: str,
 ) -> str:
     try:
+        from open_webui.models.users import UserModel
+        user_obj = UserModel(**user) if isinstance(user, dict) else user
         system_prompt = (
             f"You are a senior code reviewer. Analyze the following "
             f"{language} code for bugs, anti-patterns, security issues, "
@@ -405,7 +408,7 @@ async def _llm_analyze(
             f"list with severity (ERROR/WARNING/INFO) prefixed."
         )
         payload = {
-            "model": (model.get("id", "") if isinstance(model, dict) else model or ""),
+            "model": model_id,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": f"```{language}\n{code}\n```"},
@@ -413,7 +416,7 @@ async def _llm_analyze(
             "stream": False,
         }
         response = await generate_chat_completion(
-            request=request, form_data=payload, user=user
+            request=request, form_data=payload, user=user_obj
         )
         return response["choices"][0]["message"]["content"]
     except Exception as exc:
@@ -427,9 +430,11 @@ async def _llm_edge_cases(
     generate_chat_completion,
     request,
     user,
-    model,
+    model_id: str,
 ) -> str:
     try:
+        from open_webui.models.users import UserModel
+        user_obj = UserModel(**user) if isinstance(user, dict) else user
         findings_text = _findings_to_text(findings)
         system_prompt = (
             f"You are an adversarial code reviewer focused exclusively "
@@ -446,7 +451,7 @@ async def _llm_edge_cases(
             f"**Linter findings:**\n{findings_text}"
         )
         payload = {
-            "model": (model.get("id", "") if isinstance(model, dict) else model or ""),
+            "model": model_id,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_content},
@@ -454,7 +459,7 @@ async def _llm_edge_cases(
             "stream": False,
         }
         response = await generate_chat_completion(
-            request=request, form_data=payload, user=user
+            request=request, form_data=payload, user=user_obj
         )
         return response["choices"][0]["message"]["content"]
     except Exception as exc:
